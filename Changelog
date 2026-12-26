@@ -1,0 +1,26 @@
+# [0.261226-3]
+* Poprawki w filtrze --> " FOUND"
+
+# [0.261226-2]
+* Przeniesienie kwarantanny do katalogu /tmp a logów do /var/log
+* W oknie modalnym nazwy podejrzanych plikow są wypisane ze ścieżką
+
+# [0.261226-1]
+* dodanie informacji o przeniesieniu/usunieciu plików
+* plik CzytaTo.md
+* licencja
+
+# [0.261226-0]
+* Odzyskuje pliki z kwarantanny i usuwa niezaznaczone
+
+# [0.261225-2]
+* Przy próbie przenoszenia z kwarantanny do miejsca doceloweggo, błąd plik nie istnieje
+
+# [0.261225-1]
+* Zwiekszenie rozmiaru czcionki i widżetów globalnie
+
+# [0.261225-0]
+* Uruchaminaie przez 'pkexec' dla efektu sudo
+
+# [0.261224-0]
+* Incjacja projektu

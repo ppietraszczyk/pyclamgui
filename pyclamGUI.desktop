@@ -1,0 +1,12 @@
+#!/usr/bin/env xdg-open
+
+[Desktop Entry]
+Encoding=UTF-8
+Name=Skaner PyClamGUI
+Comment=GUI do skanowania plików za pomocą ClamAV
+Exec=pkexec env DISPLAY=$DISPLAY XAUTHORITY=$XAUTHORITY /usr/local/bin/pyclamGUI.py
+Icon=security-high
+Terminal=false
+Type=Application
+Categories=Utility;Security;
+StartupNotify=true
