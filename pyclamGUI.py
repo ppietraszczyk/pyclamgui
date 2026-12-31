@@ -4,15 +4,17 @@
 # licencja: Public Domain
 
 import os
+import sys
 import subprocess
 import tkinter as tk
 from tkinter import font
-#from tkinter import ttk
 from tkinter import filedialog, messagebox, ttk
 import threading
 import time
 import shutil
 from pathlib import Path
+
+right_click = sys.argv[1:]
 
 user_id = os.getuid()
 print(f"UID: {user_id}")
@@ -52,7 +54,7 @@ class ClamAVScanner:
     def __init__(self):
         self.root = tk.Tk()
         self.root.title("PyClamGUI - Skaner antywirusowy")
-        self.root.geometry("1024x600")
+        self.root.geometry("1152x650")
         self.root.resizable(True, True)
 
         # Zmienne GUI
@@ -60,6 +62,10 @@ class ClamAVScanner:
         self.progress = tk.DoubleVar()
         self.status_text = tk.StringVar(value="Gotowy do skanowania...")
 
+        icon = tk.PhotoImage(file='/usr/local/share/pyclamgui/icon.png')
+        self.root.iconphoto(True, icon)
+        
+        self.infected_names = []
         self.viruses = []
         self.myid = 0
         self.setup_ui()
@@ -82,16 +88,36 @@ class ClamAVScanner:
         header_frame = tk.Frame(self.root)
         header_frame.pack(pady=10, fill=tk.X)
 
-        #header_size = int(16 * self.scale_factor)
-        tk.Label(header_frame, text="GUI dla ClamAV", font=("Arial", 16,"bold")).pack()
+        tk.Label(header_frame, text="GUI dla ClamAV od Prymula", font=("Arial", 16,"bold")).pack()
 
         # Wybór katalogu
         dir_frame = tk.Frame(self.root)
         dir_frame.pack(pady=10, padx=20, fill=tk.X)
 
-        tk.Label(dir_frame, text="Katalog do skanowania:").pack(anchor=tk.W)
-        tk.Entry(dir_frame, textvariable=self.scan_dir, width=50).pack(side=tk.LEFT, fill=tk.X, expand=True)
-        tk.Button(dir_frame, text="Wybierz", command=self.browse_directory).pack(side=tk.RIGHT, padx=(10, 0))
+        if right_click:
+            tk.Label(dir_frame, text="Zaznaczone pliki:").pack(anchor=tk.W)
+            selected_frame = tk.Frame(self.root)
+            selected_frame.pack(pady=10, padx=20, fill=tk.BOTH, expand=True)
+
+            selected_log= tk.Text(selected_frame, height=2, wrap=tk.NONE, font=("TkDefaultFont", 16))
+
+            s_scrollbar_y = tk.Scrollbar(selected_frame, orient=tk.VERTICAL, command=selected_log.yview)
+            s_scrollbar_x = tk.Scrollbar(selected_frame, orient=tk.HORIZONTAL, command=selected_log.xview)
+
+            selected_log.config(yscrollcommand=s_scrollbar_y.set, xscrollcommand=s_scrollbar_x.set)
+
+            selected_log.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+            s_scrollbar_y.pack(side=tk.RIGHT, fill=tk.Y)
+            s_scrollbar_x.pack(side=tk.BOTTOM, fill=tk.X)
+            
+            for rc in right_click:
+                selected_log.insert(tk.END, f"{rc}\n")
+            #selected_log.see(tk.END)
+
+        else:
+            tk.Label(dir_frame, text="Katalog do skanowania:").pack(anchor=tk.W)
+            tk.Entry(dir_frame, textvariable=self.scan_dir, width=50).pack(side=tk.LEFT, fill=tk.X, expand=True)
+            tk.Button(dir_frame, text="Wybierz", command=self.browse_directory).pack(side=tk.RIGHT, padx=(10, 0))
 
         # Przycisk start
         start_frame = tk.Frame(self.root)
@@ -132,6 +158,14 @@ class ClamAVScanner:
         scrollbar_y.pack(side=tk.RIGHT, fill=tk.Y)
         scrollbar_x.pack(side=tk.BOTTOM, fill=tk.X)
 
+        self.root.bind("<Configure>", self.on_resize)
+
+    # Na piksalizację w starszych wydaniacj Tk
+    def on_resize(self, event):
+        # Wymusza natychmiastową aktualizację geometrii i przerysowanie widżetów
+        self.root.update_idletasks()
+
+
     def browse_directory(self):
         directory = filedialog.askdirectory(
             title="Wybierz katalog do skanowania",
@@ -140,11 +174,82 @@ class ClamAVScanner:
         if directory:
             self.scan_dir.set(directory)
 
+    def show_infected_resum(self):
+        #global id  # Używamy globalnego id
+        self.log_text.insert(tk.END, "❌ Wykryto zagrożenie !\n")
+
+        for n in self.infected_names:
+            self.log_text.insert(tk.END, n)
+
+        self.log_text.see(tk.END)
+
+        # Tworzenie checkboxów
+        self.selected = []
+        self.virus_list = self.viruses  # Zapisujemy listę wirusów
+
+        self.modal_window = tk.Toplevel(self.root)
+        self.modal_window.title("Aranżacja wirusów w kwarantannie")
+        self.modal_window.geometry("600x500")
+        self.modal_window.resizable(True, True)
+
+        # Zrobimy to modalne - blokujemy główne okno
+        self.modal_window.transient(self.root)  # Powiązanie z głównym oknem
+        self.modal_window.grab_set()  # Zablokowanie głównego okna
+
+        # Nagłówek modalnego okna
+        modal_frame = tk.Frame(self.modal_window)
+        modal_frame.pack(pady=10, fill=tk.X)
+
+        tk.Label(modal_frame, text="Wybierz wirusy do przywrócenia:",font=("Arial", 12,"bold")).pack()
+
+        # Frame dla checkboxów
+        checkbox_frame = tk.Frame(self.modal_window)
+        checkbox_frame.pack(pady=10, padx=10, fill=tk.BOTH, expand=True)
+
+
+        # Tworzenie scrollbar'a dla checkboxów
+        canvas = tk.Canvas(checkbox_frame)
+        scrollbar = tk.Scrollbar(checkbox_frame, orient="vertical", command=canvas.yview)
+        scrollable_frame = tk.Frame(canvas)
+
+        scrollable_frame.bind(
+            "<Configure>", lambda e: canvas.configure(scrollregion=canvas.bbox("all"))
+        )
+
+        canvas.create_window((0, 0), window=scrollable_frame, anchor="nw")
+        canvas.configure(yscrollcommand=scrollbar.set)
+
+        for i, op in enumerate(self.viruses):
+            var = tk.BooleanVar()
+            self.selected.append(var)
+            self.selected_items.append(op)
+            chk = tk.Checkbutton(scrollable_frame, text=op.getOrigPath(), variable=var, anchor='w')
+
+            chk.pack(fill=tk.X, pady=2)
+
+        canvas.pack(side="left", fill="both", expand=True)
+        scrollbar.pack(side="right", fill="y")
+
+        # Ramka dla przycisków
+        button_frame = tk.Frame(self.modal_window)
+        button_frame.pack(pady=10)
+
+        # Przyciski
+        tk.Button(button_frame, text="Przywróć z kwarantanny", command=self.restore_viruses).pack(side=tk.LEFT, padx=5)
+        tk.Button(button_frame, text="Zamknij i usuń", command=self.delete_all_viruses).pack(side=tk.LEFT, padx=5)
+
+        self.modal_window.protocol("WM_DELETE_WINDOW", self.on_closing)
+
     def start_scan(self):
-        directory = self.scan_dir.get()
-        if not directory:
-            messagebox.showwarning("Błąd", "Proszę wybrać katalog do skanowania!")
-            return
+        global right_click
+
+        if right_click:
+            directory = ""
+        else:
+            directory = self.scan_dir.get()
+            if not directory:
+                messagebox.showwarning("Błąd", "Proszę wybrać katalog do skanowania!")
+                return
 
         # Wyświetlenie informacji
         self.status_text.set("Przygotowanie do skanowania...")
@@ -157,220 +262,308 @@ class ClamAVScanner:
         thread.start()
 
     def run_scan(self, scan_dir):
-        #global myid
+        global right_click
         self.selected_items = []
 
-        try:
-            # Otwórz plik logu do zapisu
-            with open(LOG, "w") as log_file:
-                log_file.write(f"Rozpoczynam skanowanie katalogu: {scan_dir}\n")
-                log_file.flush()
-
-            self.log_text.insert(tk.END, f"Rozpoczynam skanowanie katalogu: {scan_dir}\n")
-            self.log_text.see(tk.END)
-            self.root.update_idletasks()
-
-            # Liczenie plików
-            result = subprocess.run(
-                ["find", scan_dir, "-type", "f"],
-                stdout=subprocess.PIPE,
-                text=True,
-                check=True
-            )
-            files = result.stdout.strip().split('\n')
-            total_files = len(files) if files != [''] else 0
-
-            with open(LOG, "a") as log_file:
-                log_file.write(f"Liczba plików do sprawdzenia: {total_files}\n")
-                log_file.flush()
-
-            self.log_text.insert(tk.END, f"Liczba plików do sprawdzenia: {total_files}\n")
-            self.log_text.see(tk.END)
-            self.root.update_idletasks()
-
-            cmd = [
-                "clamscan",
-                "--heuristic-scan-precedence=yes",
-                "--phishing-scan-urls=yes",
-                "--detect-pua=yes",
-                "--move=" + QUARANTINE,
-                "--exclude-dir=" + QUARANTINE,
-                "--exclude-dir=/.snapshots",
-                "--recursive",
-                "--verbose",
-                "--infected",
-                scan_dir
-            ]
-
-            process = subprocess.Popen(
-                cmd,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.STDOUT,
-                universal_newlines=True,
-                bufsize=1
-            )
-
+		##########################################################
+		#             Zaznaczenie z menu - prawo klik            #
+		##########################################################
+        if right_click:
+            total_files = len(right_click)
+    
+            # Ustawienie początkowego postępu
+            #self.progress.set(0)
+            #self.status_text.set(f"Przeskanowano: 0/{total_files} (0%)")
+            #self.root.update_idletasks()
             scanned = 0
             infected = False
             last_update_time = time.time()
             update_interval = 0.3
-
-            # Ustawienie początkowego postępu
-            self.progress.set(0)
-            self.status_text.set(f"Przeskanowano: 0/{total_files} (0%)")
-            self.root.update_idletasks()
-
             # Czas startowy
             start_time = time.time()
+            
+            view = "\n".join(right_click) + "\n"
 
-            for line in process.stdout:
-                # Debugowanie - wyświetl wszystkie linie
-                print(f"DEBUG LINE: {line.strip()}")
+            with open(LOG, "a") as log_file:
+                log_file.write("PLIKI: " + ", ".join(right_click) + "\n")
+                log_file.flush()
 
-                # Dodaj linię do loga
-                self.log_text.insert(tk.END, line)
+            if 1 > 0:
+                try:
+                    with open(LOG, "w") as log_file:
+                        log_file.write(f"Rozpoczynam skanowanie zaznaczonych plików: {view}\n")
+                        log_file.flush()
+
+                    self.log_text.insert(tk.END, f"Rozpoczynam skanowanie zaznaczonych plików:\n {view}\n")
+                    self.log_text.see(tk.END)
+                    self.root.update_idletasks()
+                    #single = os.path.basename(right_click[0])
+                    #single = SINGLE
+
+                    cmd = [
+                        "clamscan",
+                        "--heuristic-scan-precedence=yes",
+                        "--phishing-scan-urls=yes",
+                        "--detect-pua=yes",
+                        "--move=" + QUARANTINE,
+                        "--exclude-dir=" + QUARANTINE,
+                        "--exclude-dir=/.snapshots",
+                        "--recursive",
+                        "--verbose",
+                        "--infected",
+                        *right_click # <-- Rozpakowuje listę, dodając każdy plik jako osobny element cmd
+                    ]
+                    process = subprocess.Popen(
+                        cmd,
+                        stdout=subprocess.PIPE,
+                        stderr=subprocess.STDOUT,
+                        universal_newlines=True,
+                        bufsize=1
+                    )
+
+                    # Ustawienie początkowego postępu
+                    self.progress.set(0)
+                    self.status_text.set(f"Przeskanowano: 0/{total_files} (0%)")
+                    self.root.update_idletasks()
+
+                    for line in process.stdout:
+                        # Debugowanie - wyświetl wszystkie linie
+                        print(f"DEBUG LINE: {line.strip()}")
+
+                        # Dodaj linię do loga
+                        self.log_text.insert(tk.END, line)
+                        self.log_text.see(tk.END)
+                        self.root.update_idletasks()
+
+                        # Zapisz do pliku logu
+                        with open(LOG, "a") as log_file:
+                            log_file.write(line)
+                            log_file.flush()
+
+                        # Sprawdź różne typy linii
+                        #line_stripped = line
+                        line_stripped = line.strip()
+                        with open(LOG, "a") as log_file:
+                            log_file.write("Line Stripped: " + line_stripped + "\n")
+                            log_file.flush()
+                        # Szukaj linii z wynikami
+                        if " FOUND" in line_stripped:
+                            infected = True
+                      
+                            full_name_virus = line_stripped.rsplit('/', 1)[1]
+                            name_virus = full_name_virus.split(':')[0]
+                            orig_path= line_stripped.split(':')[0]
+                            qwar = QUARANTINE +"/" + name_virus
+                            v = Virus(orig_path, qwar, full_name_virus, name_virus, self.myid)
+                                
+                            with open(LOG, "a") as log_file:
+                                log_file.write(" full_name_virus: " +  full_name_virus + "\n")
+                                log_file.write("orig_path: " + orig_path + "\n")
+                                log_file.write("line_stripped" + line_stripped + "\n")
+
+                                log_file.flush()
+                        
+                            self.myid += 1
+                            self.viruses.append(v)
+
+                            self.log_text.insert(tk.END, f"Znaleziono wirusa w: {line_stripped}\n")
+                            self.infected_names.append(line_stripped)
+                            self.root.update_idletasks()
+
+                        elif "OK" in line_stripped:
+                            scanned += 1
+                            pct = min(99, int(scanned * 100 / total_files)) if total_files > 0 else 0
+                            self.progress.set(pct)
+                            self.status_text.set(f"Przeskanowano: {scanned}/{total_files} ({pct}%)")
+                            self.root.update_idletasks()
+
+                        elif line_stripped and not line_stripped.startswith("-----------") and not line_stripped.startswith("LibClamAV"):
+                            # Sprawdź czy to linia z plikiem
+                            if scan_dir in line_stripped:
+                                scanned += 1
+                                pct = min(99, int(scanned * 100 / total_files)) if total_files > 0 else 0
+                                self.progress.set(pct)
+                                self.status_text.set(f"Przeskanowano: {scanned}/{total_files} ({pct}%)")
+                                self.root.update_idletasks()
+                    # Poczekaj na zakończenie procesu
+                    process.wait()
+
+                    # Zakończenie skanowania
+                    self.progress.set(100)
+                    self.status_text.set("Skanowanie zakończone.")
+                    self.root.update_idletasks()
+
+                    with open(LOG, "a") as log_file:
+                        log_file.write("Skanowanie zakończone.\n")
+                        log_file.flush()
+
+                    # Wyświetlenie wyniku
+                    if infected:
+                        self.show_infected_resum()
+                    else:
+                        self.log_text.insert(tk.END, "✅ Brak zagrożeń.\n")
+
+                    self.root.update_idletasks()
+
+                except Exception as e:
+                    self.log_text.insert(tk.END, f"Błąd podczas skanowania: {str(e)}\n")
+                    self.progress.set(0)
+                    self.status_text.set("Błąd skanowania")
+                    self.root.update_idletasks()
+
+		##########################################################
+		#             Zaznaczony katalog z aplikacji             #
+		##########################################################
+        else:
+            try:
+                # Otwórz plik logu do zapisu
+                with open(LOG, "w") as log_file:
+                    log_file.write(f"Rozpoczynam skanowanie katalogu: {scan_dir}\n")
+                    log_file.flush()
+
+                self.log_text.insert(tk.END, f"Rozpoczynam skanowanie katalogu: {scan_dir}\n")
                 self.log_text.see(tk.END)
                 self.root.update_idletasks()
 
-                # Zapisz do pliku logu
+                # Liczenie plików
+                result = subprocess.run(
+                    ["find", scan_dir, "-type", "f"],
+                    stdout=subprocess.PIPE,
+                    text=True,
+                    check=True
+                )
+                files = result.stdout.strip().split('\n')
+                total_files = len(files) if files != [''] else 0
+
                 with open(LOG, "a") as log_file:
-                    log_file.write(line)
+                    log_file.write(f"Liczba plików do sprawdzenia: {total_files}\n")
                     log_file.flush()
 
-                # Sprawdź różne typy linii
-                line_stripped = line.strip()
+                self.log_text.insert(tk.END, f"Liczba plików do sprawdzenia: {total_files}\n")
+                self.log_text.see(tk.END)
+                self.root.update_idletasks()
 
-                # Szukaj linii z wynikami
-                if " FOUND" in line_stripped:
-                    infected = True
-                    #name_virus = line_stripped
-                    full_name_virus = line_stripped.rsplit('/', 1)[1]
-                    name_virus = full_name_virus.split(':')[0]
-                    orig_path= line_stripped.split(':')[0]
-                    qwar = QUARANTINE +"/" + name_virus
-                    v = Virus(orig_path, qwar, full_name_virus, name_virus, self.myid)
+                cmd = [
+                    "clamscan",
+                    "--heuristic-scan-precedence=yes",
+                    "--phishing-scan-urls=yes",
+                    "--detect-pua=yes",
+                    "--move=" + QUARANTINE,
+                    "--exclude-dir=" + QUARANTINE,
+                    "--exclude-dir=/.snapshots",
+                    "--recursive",
+                    "--verbose",
+                    "--infected",
+                    scan_dir
+                ]
 
-                    self.myid += 1
-                    self.viruses.append(v)
+                process = subprocess.Popen(
+                    cmd,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.STDOUT,
+                    universal_newlines=True,
+                    bufsize=1
+                )
 
-                    self.log_text.insert(tk.END, f"Znaleziono wirusa w: {line_stripped}\n")
+                scanned = 0
+                infected = False
+                last_update_time = time.time()
+                update_interval = 0.3
+
+                # Ustawienie początkowego postępu
+                self.progress.set(0)
+                self.status_text.set(f"Przeskanowano: 0/{total_files} (0%)")
+                self.root.update_idletasks()
+
+                # Czas startowy
+                start_time = time.time()
+
+                for line in process.stdout:
+                    # Debugowanie - wyświetl wszystkie linie
+                    print(f"DEBUG LINE: {line.strip()}")
+
+                    # Dodaj linię do loga
+                    self.log_text.insert(tk.END, line)
+                    self.log_text.see(tk.END)
                     self.root.update_idletasks()
 
+                    # Zapisz do pliku logu
+                    with open(LOG, "a") as log_file:
+                        log_file.write(line)
+                        log_file.flush()
 
-                elif "OK" in line_stripped:
-                    print("222222")
-                    scanned += 1
-                    pct = min(99, int(scanned * 100 / total_files)) if total_files > 0 else 0
-                    self.progress.set(pct)
-                    self.status_text.set(f"Przeskanowano: {scanned}/{total_files} ({pct}%)")
-                    self.root.update_idletasks()
+                    # Sprawdź różne typy linii
+                    line_stripped = line.strip()
 
-                elif line_stripped and not line_stripped.startswith("-----------") and not line_stripped.startswith("LibClamAV"):
-                    print("3333333")
-                    # Sprawdź czy to linia z plikiem
-                    if scan_dir in line_stripped:
+                    # Szukaj linii z wynikami
+                    if " FOUND" in line_stripped:
+                        infected = True
+                        #name_virus = line_stripped
+                        full_name_virus = line_stripped.rsplit('/', 1)[1]
+                        name_virus = full_name_virus.split(':')[0]
+                        orig_path= line_stripped.split(':')[0]
+                        qwar = QUARANTINE +"/" + name_virus
+                        v = Virus(orig_path, qwar, full_name_virus, name_virus, self.myid)
+
+                        self.myid += 1
+                        self.viruses.append(v)
+
+                        self.log_text.insert(tk.END, f"Znaleziono wirusa w: {line_stripped}\n")
+                        self.infected_names.append(line_stripped)
+                        self.root.update_idletasks()
+
+
+                    elif "OK" in line_stripped:
                         scanned += 1
                         pct = min(99, int(scanned * 100 / total_files)) if total_files > 0 else 0
                         self.progress.set(pct)
                         self.status_text.set(f"Przeskanowano: {scanned}/{total_files} ({pct}%)")
                         self.root.update_idletasks()
-                print("CCCCCCCC")
-                # Sztuczna aktualizacja postępu co czas
-                current_time = time.time()
-                if current_time - last_update_time > update_interval:
-                    if scanned < total_files and total_files > 0:
-                        pct = min(99, int(scanned * 100 / total_files))
-                        self.progress.set(pct)
-                        self.status_text.set(f"Przeskanowano: {scanned}/{total_files} ({pct}%)")
-                        self.root.update_idletasks()
-                    last_update_time = current_time
 
-            # Poczekaj na zakończenie procesu
-            process.wait()
+                    elif line_stripped and not line_stripped.startswith("-----------") and not line_stripped.startswith("LibClamAV"):
+                        # Sprawdź czy to linia z plikiem
+                        if scan_dir in line_stripped:
+                            scanned += 1
+                            pct = min(99, int(scanned * 100 / total_files)) if total_files > 0 else 0
+                            self.progress.set(pct)
+                            self.status_text.set(f"Przeskanowano: {scanned}/{total_files} ({pct}%)")
+                            self.root.update_idletasks()
+                    # Sztuczna aktualizacja postępu co czas
+                    current_time = time.time()
+                    if current_time - last_update_time > update_interval:
+                        if scanned < total_files and total_files > 0:
+                            pct = min(99, int(scanned * 100 / total_files))
+                            self.progress.set(pct)
+                            self.status_text.set(f"Przeskanowano: {scanned}/{total_files} ({pct}%)")
+                            self.root.update_idletasks()
+                        last_update_time = current_time
 
-            # Zakończenie skanowania
-            self.progress.set(100)
-            self.status_text.set("Skanowanie zakończone.")
-            self.root.update_idletasks()
+                # Poczekaj na zakończenie procesu
+                process.wait()
 
-            with open(LOG, "a") as log_file:
-                log_file.write("Skanowanie zakończone.\n")
-                log_file.flush()
+                # Zakończenie skanowania
+                self.progress.set(100)
+                self.status_text.set("Skanowanie zakończone.")
+                self.root.update_idletasks()
 
-
-            # Wyświetlenie wyniku
-            if infected:
-                global id  # Używamy globalnego id
-                self.log_text.insert(tk.END, "❌ Wykryto zagrożenie !\n")
-
-                # Tworzenie checkboxów
-                self.selected = []
-                self.virus_list = self.viruses  # Zapisujemy listę wirusów
-
-                self.modal_window = tk.Toplevel(self.root)
-                self.modal_window.title("Aranżacja wirusów w kwarantannie")
-                self.modal_window.geometry("600x500")
-                self.modal_window.resizable(True, True)
-
-                # Zrobimy to modalne - blokujemy główne okno
-                self.modal_window.transient(self.root)  # Powiązanie z głównym oknem
-                self.modal_window.grab_set()  # Zablokowanie głównego okna
-
-                # Nagłówek modalnego okna
-                modal_frame = tk.Frame(self.modal_window)
-                modal_frame.pack(pady=10, fill=tk.X)
-
-                tk.Label(modal_frame, text="Wybierz wirusy do przywrócenia:",font=("Arial", 12,"bold")).pack()
-
-                # Frame dla checkboxów
-                checkbox_frame = tk.Frame(self.modal_window)
-                checkbox_frame.pack(pady=10, padx=10, fill=tk.BOTH, expand=True)
+                with open(LOG, "a") as log_file:
+                    log_file.write("Skanowanie zakończone.\n")
+                    log_file.flush()
 
 
-                # Tworzenie scrollbar'a dla checkboxów
-                canvas = tk.Canvas(checkbox_frame)
-                scrollbar = tk.Scrollbar(checkbox_frame, orient="vertical", command=canvas.yview)
-                scrollable_frame = tk.Frame(canvas)
+                # Wyświetlenie wyniku
+                if infected:
+                    self.show_infected_resum()
+                else:
+                    self.log_text.insert(tk.END, "✅ Brak zagrożeń.\n")
 
-                scrollable_frame.bind(
-                    "<Configure>",
-                    lambda e: canvas.configure(scrollregion=canvas.bbox("all"))
-                )
+                self.root.update_idletasks()
 
-                canvas.create_window((0, 0), window=scrollable_frame, anchor="nw")
-                canvas.configure(yscrollcommand=scrollbar.set)
-
-                for i, op in enumerate(self.viruses):
-                    var = tk.BooleanVar()
-                    self.selected.append(var)
-                    self.selected_items.append(op)
-                    #chk = tk.Checkbutton(scrollable_frame, text=op.getName(), variable=var, anchor='w')
-                    chk = tk.Checkbutton(scrollable_frame, text=op.getOrigPath(), variable=var, anchor='w')
-
-                    chk.pack(fill=tk.X, pady=2)
-
-                canvas.pack(side="left", fill="both", expand=True)
-                scrollbar.pack(side="right", fill="y")
-
-                # Ramka dla przycisków
-                button_frame = tk.Frame(self.modal_window)
-                button_frame.pack(pady=10)
-
-                # Przyciski
-                tk.Button(button_frame, text="Przywróć z kwarantanny", command=self.restore_viruses).pack(side=tk.LEFT, padx=5)
-                tk.Button(button_frame, text="Zamknij i usuń", command=self.delete_all_viruses).pack(side=tk.LEFT, padx=5)
-
-                self.modal_window.protocol("WM_DELETE_WINDOW", self.on_closing)
-            else:
-                self.log_text.insert(tk.END, "✅ Brak zagrożeń.\n")
-
-            self.root.update_idletasks()
-
-        except Exception as e:
-            self.log_text.insert(tk.END, f"Błąd podczas skanowania: {str(e)}\n")
-            self.progress.set(0)
-            self.status_text.set("Błąd skanowania")
-            self.root.update_idletasks()
+            except Exception as e:
+                self.log_text.insert(tk.END, f"Błąd podczas skanowania: {str(e)}\n")
+                self.progress.set(0)
+                self.status_text.set("Błąd skanowania")
+                self.root.update_idletasks()
 
 
     def delete_all_viruses(self):

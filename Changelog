@@ -1,3 +1,38 @@
+# [0.261231-0]
+* Skanuje zaznaczone pliki prawo klikiem. Przywraca rowież z kwarantanny
+
+# [0.261230-3]
+* Maksymalizacja typów MIME
+
+# [0.261230-2]
+* Konsolidacja kodu
+* Po skanowaniu pojedyńczego plikum nie przywraca z kwarantanny
+
+# [0.261230-1]
+* Informacje o infekcji, przeniesione do 'show_infected_resum()'
+
+# [0.261230-0
+* Pracuje z pojedyńczo wskazanym plikiem do skanowania
+
+# [0.261227-1]
+* Zmiana ikony
+* Ustawienie ikony w programie
+
+# [0.261227-0]
+* Przebudowa menu w przypadku zaznaczenia pojedyńczych plików
+
+# [0.261226-7]
+* Przymiarka do prawo kliku
+
+# [0.261226-6]
+* Uporządkowanie plikow desktop
+
+# [0.261226-5]
+* Wymuszenie odświeżania okna przy zmianie rozmiaru - dla starszych wydań X11
+
+# [0.261226-4
+* poprawka wywołania pkexec dla Ubuntu
+
 # [0.261226-3]
 * Poprawki w filtrze --> " FOUND"
 

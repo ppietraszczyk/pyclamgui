@@ -1,0 +1,15 @@
+[Desktop Entry]
+Encoding=UTF-8
+Exec=/usr/local/bin/pyclamGUI.py %F
+MimeType=application/zip;application/x-xz-compressed-tar;application/x-tar;application/x-sharedlib;application/x-executable;application/x-compressed-tar;application/x-bzip2-compressed-tar;application/x-7z-compressed;application/vnd.rar;application/vnd.rar;application/vnd.appimage;application/gzip;
+Name=Skanuj zaznaczone pliki
+Icon=/usr/local/share/pyclamgui/icon.png
+NoDisplay=true
+Path=
+PrefersNonDefaultGPU=false
+StartupNotify=true
+Terminal=false
+TerminalOptions=
+Type=Application
+X-KDE-SubstituteUID=false
+X-KDE-Username=

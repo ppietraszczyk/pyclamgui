@@ -4,8 +4,8 @@
 Encoding=UTF-8
 Name=Skaner PyClamGUI
 Comment=GUI do skanowania plików za pomocą ClamAV
-Exec=pkexec env DISPLAY=$DISPLAY XAUTHORITY=$XAUTHORITY /usr/local/bin/pyclamGUI.py
-Icon=security-high
+Exec=/usr/local/bin/pyclamGUI.sh
+Icon=/usr/local/share/pyclamgui/icon.png
 Terminal=false
 Type=Application
 Categories=Utility;Security;
